@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>핸드드립 레시피 계산기 · Pour-over Recipe Calculator</title>
+<style>
+  :root {
+    --bg: #f6f1ea; --card: #ffffff; --ink: #2b2118; --muted: #7a6a5a;
+    --accent: #8b5a2b; --accent-soft: #f0e2d0; --line: #e6dccd; --active: #fff3d6;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    line-height: 1.5;
+  }
+  main { max-width: 720px; margin: 0 auto; padding: 20px 16px 40px; }
+  header h1 { margin: 0; font-size: 1.6rem; }
+  header p { margin: 2px 0 16px; color: var(--muted); font-size: 0.95rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+  .card h2 { margin: 0 0 12px; font-size: 1.1rem; }
+  label { display: block; font-weight: 600; margin: 10px 0 4px; }
+  input[type="number"], select {
+    width: 100%; padding: 10px; font-size: 1rem; border: 1px solid var(--line);
+    border-radius: 8px; background: #fff; color: var(--ink);
+  }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  .row { display: flex; gap: 10px; align-items: center; }
+  .row .grow { flex: 1; }
+  .row input[type="number"] { width: 90px; }
+  .modes { display: flex; gap: 8px; flex-wrap: wrap; }
+  .modes label {
+    margin: 0; font-weight: 500; padding: 8px 12px; border: 1px solid var(--line);
+    border-radius: 999px; cursor: pointer; background: #fff;
+  }
+  .modes input { margin-right: 6px; accent-color: var(--accent); }
+  .modes label:has(input:checked) { background: var(--accent-soft); border-color: var(--accent); }
+  .hint, .small { color: var(--muted); font-size: 0.85rem; }
+  .results { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  @media (min-width: 560px) { .results { grid-template-columns: repeat(4, 1fr); } }
+  .stat { background: var(--accent-soft); border-radius: 10px; padding: 10px; }
+  .stat .k { font-size: 0.8rem; color: var(--muted); }
+  .stat .v { font-size: 1.3rem; font-weight: 700; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 0.8rem; color: var(--muted); font-weight: 600; }
+  td.num, th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  tr.active td { background: var(--active); font-weight: 600; }
+  .timer-display { font-size: 2.6rem; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; margin: 4px 0 10px; }
+  .btns { display: flex; gap: 8px; justify-content: center; }
+  button {
+    font-size: 1rem; padding: 10px 18px; border-radius: 10px; border: 1px solid var(--accent);
+    background: var(--accent); color: #fff; cursor: pointer;
+  }
+  button.secondary { background: #fff; color: var(--accent); }
+  .warn { color: #a33; font-size: 0.9rem; }
+  footer { color: var(--muted); font-size: 0.82rem; text-align: center; margin-top: 18px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>핸드드립 레시피 계산기</h1>
+    <p>Pour-over Recipe Calculator</p>
+  </header>
+
+  <section class="card">
+    <h2>설정 · Settings</h2>
+    <label for="dripper">드리퍼 · Dripper</label>
+    <select id="dripper">
+      <option value="v60">Hario V60</option>
+      <option value="switch">Hario V60 Switch</option>
+      <option value="origami">Kalita Origami</option>
+    </select>
+    <p class="small" id="dripperNote"></p>
+
+    <label>계산 방식 · Mode</label>
+    <div class="modes">
+      <label><input type="radio" name="mode" value="dose" checked>원두량으로 계산</label>
+      <label><input type="radio" name="mode" value="water">목표 물 양으로 계산</label>
+    </div>
+
+    <div id="doseBox">
+      <label for="dose">원두량 · Coffee dose (g)</label>
+      <input type="number" id="dose" min="1" max="100" step="0.1" value="15" inputmode="decimal">
+    </div>
+    <div id="waterBox" hidden>
+      <label for="targetWater">목표 물 양 · Target water (g)</label>
+      <input type="number" id="targetWater" min="1" max="2000" step="1" value="225" inputmode="decimal">
+      <p class="small">넣고 싶은 총 물 양을 입력하면 원두량을 계산해요. (비율 1:N 기준)</p>
+    </div>
+
+    <label for="ratio">비율 · Brew ratio 1:<span id="ratioLabel">15</span></label>
+    <div class="row">
+      <input type="range" id="ratio" class="grow" min="12" max="18" step="0.5" value="15">
+      <input type="number" id="ratioNum" min="12" max="18" step="0.5" value="15" inputmode="decimal" aria-label="비율 숫자 입력">
+    </div>
+
+    <p class="hint" style="margin-top:12px">물 온도 참고 · 라이트 로스트는 보통 92–96°C 정도가 일반적인 가이드라인이에요. 원두와 취향에 따라 조정하세요.</p>
+  </section>
+
+  <section class="card">
+    <h2>결과 · Results</h2>
+    <p class="warn" id="error" hidden></p>
+    <div class="results">
+      <div class="stat"><div class="k">원두량 · Dose</div><div class="v" id="outDose">–</div></div>
+      <div class="stat"><div class="k">총 물 양 · Total water</div><div class="v" id="outWater">–</div></div>
+      <div class="stat"><div class="k">뜸 물 (2배) · Bloom</div><div class="v" id="outBloom">–</div></div>
+      <div class="stat"><div class="k">예상 음용량 · Yield (추정)</div><div class="v" id="outYield">–</div></div>
+    </div>
+    <p class="small">예상 음용량은 원두가 자기 무게의 약 2배 물을 흡수한다고 보고 (총 물 양 − 원두량 × 2)로 계산한 추정치예요.</p>
+  </section>
+
+  <section class="card">
+    <h2>추출 순서 · Pour schedule</h2>
+    <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr><th>시간 · Time</th><th>단계 · Step</th><th class="num">붓는 양</th><th class="num">저울 목표</th></tr>
+        </thead>
+        <tbody id="schedule"></tbody>
+      </table>
+    </div>
+    <p class="small">저울 목표는 저울을 0으로 맞춘 뒤 누적해서 부은 물의 무게예요. 시간과 순서는 일반적인 예시이며 원두나 분쇄도에 따라 달라질 수 있어요.</p>
+  </section>
+
+  <section class="card">
+    <h2>추출 타이머 · Brew timer</h2>
+    <div class="timer-display" id="timerDisplay">0:00</div>
+    <div class="btns">
+      <button id="startPause" type="button">시작 · Start</button>
+      <button id="reset" type="button" class="secondary">초기화 · Reset</button>
+    </div>
+    <p class="small" id="timerStep" style="text-align:center;margin-top:10px">시작하면 현재 단계가 위 표에 표시돼요.</p>
+  </section>
+
+  <footer>개인 취미 프로젝트 · Personal hobby project. 모든 값은 일반적인 참고용이에요.</footer>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var STORAGE_KEY = "pourover-calc-settings-v1";
+
+  var DRIPPERS = {
+    v60: {
+      name: "Hario V60", ratio: 15,
+      note: "V60: 기본 비율 1:15, 뜸 + 3번 나눠 붓기 예시.",
+      steps: [
+        { t: 0,   kind: "bloom", label: "뜸 들이기 (Bloom)" },
+        { t: 45,  kind: "pour",  frac: 1 / 3, label: "1차 붓기" },
+        { t: 90,  kind: "pour",  frac: 2 / 3, label: "2차 붓기" },
+        { t: 135, kind: "pour",  frac: 1,     label: "3차 붓기" },
+        { t: 180, kind: "wait",  label: "물이 다 빠질 때까지 기다리기" }
+      ]
+    },
+    "switch": {
+      name: "Hario V60 Switch", ratio: 15,
+      note: "V60 Switch: 기본 비율 1:15, 스위치를 닫고 뜸 → 물 채우기 → 침출 → 스위치 열어 내리기 예시.",
+      steps: [
+        { t: 0,   kind: "bloom", label: "스위치 닫기 · 뜸 들이기 (Bloom)" },
+        { t: 30,  kind: "pour",  frac: 1, label: "스위치 닫은 채 나머지 물 붓기" },
+        { t: 90,  kind: "wait",  label: "침출 유지 (Steep)" },
+        { t: 150, kind: "wait",  label: "스위치 열어 내리기 (Release)" },
+        { t: 210, kind: "wait",  label: "물이 다 빠지면 종료" }
+      ]
+    },
+    origami: {
+      name: "Kalita Origami", ratio: 16,
+      note: "Origami: 기본 비율 1:16, 뜸 + 3번 나눠 붓기 예시.",
+      steps: [
+        { t: 0,   kind: "bloom", label: "뜸 들이기 (Bloom)" },
+        { t: 45,  kind: "pour",  frac: 1 / 3, label: "1차 붓기" },
+        { t: 90,  kind: "pour",  frac: 2 / 3, label: "2차 붓기" },
+        { t: 135, kind: "pour",  frac: 1,     label: "3차 붓기" },
+        { t: 180, kind: "wait",  label: "물이 다 빠질 때까지 기다리기" }
+      ]
+    }
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var el = {
+    dripper: $("dripper"), dripperNote: $("dripperNote"),
+    dose: $("dose"), targetWater: $("targetWater"),
+    doseBox: $("doseBox"), waterBox: $("waterBox"),
+    ratio: $("ratio"), ratioNum: $("ratioNum"), ratioLabel: $("ratioLabel"),
+    outDose: $("outDose"), outWater: $("outWater"), outBloom: $("outBloom"), outYield: $("outYield"),
+    error: $("error"), schedule: $("schedule"),
+    timerDisplay: $("timerDisplay"), startPause: $("startPause"), reset: $("reset"), timerStep: $("timerStep")
+  };
+
+  var state = { dripper: "v60", mode: "dose", dose: 15, targetWater: 225, ratio: 15 };
+  var scheduleRows = [];
+
+  function round1(x) { return Math.round(x * 10) / 10; }
+  function fmtG(x) { var r = round1(x); return (Number.isInteger(r) ? r.toFixed(0) : r.toFixed(1)) + " g"; }
+  function fmtTime(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return m + ":" + (s < 10 ? "0" : "") + s;
+  }
+  function clamp(x, lo, hi) { return Math.min(hi, Math.max(lo, x)); }
+
+  // Core calculation. Returns null if inputs are invalid.
+  function calculate(s) {
+    var ratio = Number(s.ratio);
+    if (!(ratio >= 12 && ratio <= 18)) return null;
+    var dose, water;
+    if (s.mode === "water") {
+      water = Number(s.targetWater);
+      if (!(water > 0)) return null;
+      dose = water / ratio;
+    } else {
+      dose = Number(s.dose);
+      if (!(dose > 0)) return null;
+      water = dose * ratio;
+    }
+    var bloom = dose * 2;
+    var yieldEst = Math.max(0, water - dose * 2);
+    return { dose: dose, water: water, bloom: bloom, yieldEst: yieldEst, ratio: ratio };
+  }
+
+  function buildSchedule(dripperKey, r) {
+    var d = DRIPPERS[dripperKey] || DRIPPERS.v60;
+    var bloom = Math.min(r.bloom, r.water);
+    var rest = r.water - bloom;
+    var prev = 0;
+    return d.steps.map(function (st) {
+      var target = null, pour = null;
+      if (st.kind === "bloom") { target = bloom; pour = bloom; prev = bloom; }
+      else if (st.kind === "pour") {
+        target = st.frac >= 1 ? r.water : bloom + rest * st.frac;
+        pour = target - prev;
+        prev = target;
+      }
+      return { t: st.t, label: st.label, pour: pour, target: target };
+    });
+  }
+
+  function render() {
+    var d = DRIPPERS[state.dripper];
+    el.dripperNote.textContent = d.note;
+    el.doseBox.hidden = state.mode === "water";
+    el.waterBox.hidden = state.mode !== "water";
+    el.ratioLabel.textContent = String(state.ratio);
+
+    var r = calculate(state);
+    if (!r) {
+      el.error.hidden = false;
+      el.error.textContent = "입력값을 확인해 주세요. 원두량과 물 양은 0보다 커야 하고, 비율은 12–18 사이여야 해요.";
+      ["outDose", "outWater", "outBloom", "outYield"].forEach(function (k) { el[k].textContent = "–"; });
+      el.schedule.innerHTML = "";
+      scheduleRows = [];
+      return;
+    }
+    el.error.hidden = true;
+    el.outDose.textContent = fmtG(r.dose);
+    el.outWater.textContent = fmtG(r.water);
+    el.outBloom.textContent = fmtG(r.bloom);
+    el.outYield.textContent = "약 " + fmtG(r.yieldEst);
+
+    scheduleRows = buildSchedule(state.dripper, r);
+    el.schedule.innerHTML = "";
+    scheduleRows.forEach(function (row, i) {
+      var tr = document.createElement("tr");
+      tr.dataset.index = String(i);
+      [fmtTime(row.t), row.label,
+       row.pour === null ? "–" : fmtG(row.pour),
+       row.target === null ? "–" : fmtG(row.target)
+      ].forEach(function (txt, j) {
+        var td = document.createElement("td");
+        td.textContent = txt;
+        if (j >= 2) td.className = "num";
+        tr.appendChild(td);
+      });
+      el.schedule.appendChild(tr);
+    });
+    updateHighlight();
+  }
+
+  function save() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* storage unavailable */ }
+  }
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      var s = JSON.parse(raw);
+      if (s && DRIPPERS[s.dripper]) state.dripper = s.dripper;
+      if (s && (s.mode === "dose" || s.mode === "water")) state.mode = s.mode;
+      if (s && Number(s.dose) > 0) state.dose = Number(s.dose);
+      if (s && Number(s.targetWater) > 0) state.targetWater = Number(s.targetWater);
+      if (s && Number(s.ratio) >= 12 && Number(s.ratio) <= 18) state.ratio = Number(s.ratio);
+    } catch (e) { /* ignore bad data */ }
+  }
+  function syncInputs() {
+    el.dripper.value = state.dripper;
+    el.dose.value = String(state.dose);
+    el.targetWater.value = String(state.targetWater);
+    el.ratio.value = String(state.ratio);
+    el.ratioNum.value = String(state.ratio);
+    var radios = document.querySelectorAll('input[name="mode"]');
+    for (var i = 0; i < radios.length; i++) radios[i].checked = radios[i].value === state.mode;
+  }
+
+  // Events
+  el.dripper.addEventListener("change", function () {
+    if (!DRIPPERS[el.dripper.value]) return;
+    state.dripper = el.dripper.value;
+    state.ratio = DRIPPERS[state.dripper].ratio; // suggested default ratio for the dripper
+    syncInputs(); render(); save();
+  });
+  document.querySelectorAll('input[name="mode"]').forEach(function (radio) {
+    radio.addEventListener("change", function () {
+      if (!radio.checked) return;
+      state.mode = radio.value;
+      syncInputs(); render(); save();
+    });
+  });
+  el.dose.addEventListener("input", function () { state.dose = Number(el.dose.value); render(); save(); });
+  el.targetWater.addEventListener("input", function () { state.targetWater = Number(el.targetWater.value); render(); save(); });
+  function setRatio(v) {
+    v = Number(v);
+    if (!isFinite(v)) { render(); return; }
+    state.ratio = clamp(v, 12, 18);
+    el.ratio.value = String(state.ratio);
+    el.ratioNum.value = String(state.ratio);
+    render(); save();
+  }
+  el.ratio.addEventListener("input", function () { setRatio(el.ratio.value); });
+  el.ratioNum.addEventListener("change", function () { setRatio(el.ratioNum.value); });
+
+  // Timer
+  var running = false, startedAt = 0, elapsedMs = 0, tickId = null;
+  function elapsed() { return running ? elapsedMs + (Date.now() - startedAt) : elapsedMs; }
+  function updateHighlight() {
+    var sec = elapsed() / 1000;
+    var rows = el.schedule.querySelectorAll("tr");
+    var active = -1;
+    if (running || elapsedMs > 0) {
+      for (var i = 0; i < scheduleRows.length; i++) if (scheduleRows[i].t <= sec) active = i;
+    }
+    for (var j = 0; j < rows.length; j++) rows[j].classList.toggle("active", j === active);
+    if (active >= 0) {
+      el.timerStep.textContent = "현재 단계: " + scheduleRows[active].label +
+        (scheduleRows[active].target !== null ? " · 저울 목표 " + fmtG(scheduleRows[active].target) : "");
+    } else if (!running && elapsedMs === 0) {
+      el.timerStep.textContent = "시작하면 현재 단계가 위 표에 표시돼요.";
+    }
+  }
+  function tick() {
+    el.timerDisplay.textContent = fmtTime(elapsed() / 1000);
+    updateHighlight();
+  }
+  el.startPause.addEventListener("click", function () {
+    if (running) {
+      elapsedMs = elapsed();
+      running = false;
+      clearInterval(tickId); tickId = null;
+      el.startPause.textContent = "계속 · Resume";
+    } else {
+      startedAt = Date.now();
+      running = true;
+      tickId = setInterval(tick, 250);
+      el.startPause.textContent = "일시정지 · Pause";
+    }
+    tick();
+  });
+  el.reset.addEventListener("click", function () {
+    running = false; elapsedMs = 0;
+    clearInterval(tickId); tickId = null;
+    el.startPause.textContent = "시작 · Start";
+    tick();
+  });
+
+  load();
+  syncInputs();
+  render();
+  tick();
+})();
+</script>
+</body>
+</html>
